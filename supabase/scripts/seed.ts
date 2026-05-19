@@ -1,0 +1,234 @@
+import { createClient } from "@supabase/supabase-js";
+import { nanoid } from "nanoid";
+
+type Env = {
+  SUPABASE_URL: string;
+  SUPABASE_SERVICE_ROLE_KEY: string;
+  SEED_ORG_NAME: string;
+  SEED_ADMIN_EMAIL: string;
+  SEED_ADMIN_PASSWORD: string;
+};
+
+function requireEnv(name: keyof Env): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing env var: ${name}`);
+  return value;
+}
+
+function randomPhone(india = true) {
+  if (!india) return `+1555${Math.floor(1000000 + Math.random() * 8999999)}`;
+  return `+91${Math.floor(6000000000 + Math.random() * 3999999999)}`;
+}
+
+async function main() {
+  const supabaseUrl = requireEnv("SUPABASE_URL");
+  const serviceRoleKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
+
+  const orgName = process.env.SEED_ORG_NAME ?? "EstateFlow Demo Realty";
+  const adminEmail = requireEnv("SEED_ADMIN_EMAIL");
+  const adminPassword = requireEnv("SEED_ADMIN_PASSWORD");
+
+  const admin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const { data: org, error: orgErr } = await admin
+    .from("organizations")
+    .insert({ name: orgName })
+    .select("*")
+    .single();
+  if (orgErr) throw orgErr;
+
+  async function ensureUser(email: string, password: string, fullName: string, role: string) {
+    const { data: created, error: createErr } = await admin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: fullName },
+    });
+    if (createErr) throw createErr;
+    const userId = created.user.id;
+
+    const { error: profileErr } = await admin.from("profiles").upsert({
+      id: userId,
+      organization_id: org.id,
+      role,
+      full_name: fullName,
+      phone: randomPhone(true),
+      is_active: true,
+    });
+    if (profileErr) throw profileErr;
+    return userId;
+  }
+
+  const adminId = await ensureUser(adminEmail, adminPassword, "Admin Owner", "admin");
+  const agent1Id = await ensureUser("agent1@estateflow.local", "Password123!", "Sales Agent 1", "sales_agent");
+  const agent2Id = await ensureUser("agent2@estateflow.local", "Password123!", "Sales Agent 2", "sales_agent");
+  const fieldId = await ensureUser("field@estateflow.local", "Password123!", "Field Executive", "field_executive");
+  const smmId = await ensureUser("social@estateflow.local", "Password123!", "Social Media Manager", "social_media_manager");
+  await ensureUser("manager@estateflow.local", "Password123!", "Sales Manager", "sales_manager");
+
+  // lead sources
+  const sources = [
+    "36 Acre",
+    "MagicBricks",
+    "Housing",
+    "Facebook",
+    "Instagram",
+    "Website",
+    "Referral",
+    "Manual",
+    "Other",
+  ];
+  await admin.from("lead_sources").insert(
+    sources.map((name) => ({
+      organization_id: org.id,
+      name,
+    })),
+  );
+
+  // leads
+  const leadPayloads = Array.from({ length: 20 }).map((_, i) => {
+    const assigned = i % 2 === 0 ? agent1Id : agent2Id;
+    const temps = ["cold", "warm", "hot"] as const;
+    const statuses = ["new", "contacted", "interested", "site_visit_scheduled"] as const;
+    return {
+      organization_id: org.id,
+      full_name: `Lead ${i + 1}`,
+      phone: randomPhone(true),
+      email: `lead${i + 1}@example.com`,
+      source: (["facebook", "instagram", "website", "manual", "magicbricks"] as const)[i % 5],
+      interested_property_type: (["apartment", "villa", "plot", "commercial", "rental"] as const)[i % 5],
+      budget_min: 5000000 + i * 250000,
+      budget_max: 9000000 + i * 350000,
+      preferred_location: ["Gurgaon", "Noida", "South Delhi", "Dwarka", "Sohna"][i % 5],
+      status: statuses[i % statuses.length],
+      temperature: temps[i % temps.length],
+      assigned_agent_id: assigned,
+      notes: "Seed lead notes",
+      next_follow_up_at: new Date(Date.now() + (i % 5) * 24 * 3600 * 1000).toISOString(),
+      last_contacted_at: new Date(Date.now() - (i % 3) * 24 * 3600 * 1000).toISOString(),
+    };
+  });
+
+  const { data: leads, error: leadsErr } = await admin.from("leads").insert(leadPayloads).select("id,assigned_agent_id,full_name");
+  if (leadsErr) throw leadsErr;
+
+  // properties
+  const propertiesPayloads = Array.from({ length: 10 }).map((_, i) => ({
+    organization_id: org.id,
+    title: `Property ${i + 1} (3BHK)`,
+    location: ["Gurgaon", "Noida", "South Delhi", "Dwarka", "Sohna"][i % 5],
+    address: `Address line ${i + 1}`,
+    property_type: (["apartment", "villa", "plot", "commercial", "rental"] as const)[i % 5],
+    price: 8500000 + i * 600000,
+    size_sqft: 1100 + i * 80,
+    bedrooms: (i % 4) + 1,
+    bathrooms: (i % 3) + 1,
+    furnishing_status: ["Unfurnished", "Semi-furnished", "Furnished"][i % 3],
+    availability_status: (["available", "hold", "sold", "rented"] as const)[i % 4],
+    description: "Seed property description",
+    amenities: ["Parking", "Gym", "Pool"],
+    units_available: Math.max(1, 5 - (i % 5)),
+    owner_name: ["Developer A", "Developer B", "Owner C"][i % 3],
+    internal_tags: ["premium", "new"],
+    share_slug: nanoid(10),
+  }));
+  const { error: propErr } = await admin.from("properties").insert(propertiesPayloads).select("id,share_slug,title,location");
+  if (propErr) throw propErr;
+
+  // sample activities + followups + calls + attendance + social posts
+  const now = Date.now();
+  await admin.from("activities").insert(
+    (leads ?? []).slice(0, 10).map((l, idx) => ({
+      organization_id: org.id,
+      lead_id: l.id,
+      activity_type: "note",
+      message: `Seed note ${idx + 1}`,
+      metadata: { source: "seed" },
+      created_by: l.assigned_agent_id,
+    })),
+  );
+
+  await admin.from("followups").insert(
+    (leads ?? []).slice(0, 12).map((l, idx) => ({
+      organization_id: org.id,
+      lead_id: l.id,
+      assigned_to: l.assigned_agent_id,
+      channel: (["whatsapp", "sms", "email", "call"] as const)[idx % 4],
+      template_key: "default_checkin",
+      message: "Hi {{leadName}}, just checking in.",
+      due_at: new Date(now + (idx % 5) * 3600 * 1000).toISOString(),
+      status: "due",
+    })),
+  );
+
+  await admin.from("calls").insert(
+    (leads ?? []).slice(0, 8).map((l, idx) => ({
+      organization_id: org.id,
+      lead_id: l.id,
+      agent_id: l.assigned_agent_id,
+      call_sid: `CA_seed_${idx}`,
+      conference_sid: `CF_seed_${idx}`,
+      status: "completed",
+      duration_seconds: 60 + idx * 12,
+      started_at: new Date(now - idx * 3600 * 1000).toISOString(),
+      ended_at: new Date(now - idx * 3600 * 1000 + (60 + idx * 12) * 1000).toISOString(),
+      outcome: idx % 2 === 0 ? "connected" : "no_answer",
+    })),
+  );
+
+  await admin.from("attendance").insert([
+    {
+      organization_id: org.id,
+      user_id: agent1Id,
+      check_in_time: new Date(now - 6 * 3600 * 1000).toISOString(),
+      check_out_time: new Date(now - 2 * 3600 * 1000).toISOString(),
+      check_in_latitude: 28.4595,
+      check_in_longitude: 77.0266,
+      check_out_latitude: 28.4596,
+      check_out_longitude: 77.0267,
+      status: "present",
+      notes: "Seed attendance",
+    },
+    {
+      organization_id: org.id,
+      user_id: fieldId,
+      check_in_time: new Date(now - 5 * 3600 * 1000).toISOString(),
+      check_in_latitude: 28.61,
+      check_in_longitude: 77.23,
+      status: "late",
+      notes: "Traffic",
+    },
+  ]);
+
+  await admin.from("social_posts").insert(
+    Array.from({ length: 6 }).map((_, idx) => ({
+      organization_id: org.id,
+      assigned_to: smmId,
+      post_type: (["instagram_post", "instagram_reel", "facebook_post", "linkedin_post", "story"] as const)[idx % 5],
+      caption: `Seed caption ${idx + 1}`,
+      status: idx < 2 ? "idea" : idx < 4 ? "draft" : "scheduled",
+      scheduled_at: new Date(now + idx * 24 * 3600 * 1000).toISOString(),
+      notes: "Seed social post",
+    })),
+  );
+
+  // initial integration settings row
+  await admin.from("integration_settings").insert({
+    organization_id: org.id,
+    twilio_phone_number: null,
+    whatsapp_sender_number: null,
+    lead_assignment_mode: "round_robin",
+  });
+
+  console.log("Seed complete");
+  console.log({ organizationId: org.id, adminId });
+  console.log("Admin login:", adminEmail);
+  console.log("Agent logins: agent1@estateflow.local / Password123!, agent2@estateflow.local / Password123!");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
