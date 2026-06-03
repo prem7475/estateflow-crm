@@ -88,30 +88,76 @@ async function main() {
   );
 
   // leads
-  const leadPayloads = Array.from({ length: 20 }).map((_, i) => {
+  const leadNames = [
+    "Rahul Sharma",
+    "Priya Kapoor",
+    "Amit Verma",
+    "Neha Jain",
+    "Arjun Mehta",
+    "Ananya Iyer",
+    "Vikram Singh",
+    "Sneha Reddy",
+    "Karan Malhotra",
+    "Ishita Gupta",
+    "Sanjay Khanna",
+    "Pooja Bansal",
+    "Rohit Chawla",
+    "Ayesha Khan",
+    "Manish Arora",
+    "Divya Nair",
+    "Nitin Joshi",
+    "Ritika Sethi",
+    "Abhishek Das",
+    "Shreya Bose",
+    "Harsh Vardhan",
+    "Meera Kulkarni",
+    "Gaurav Patel",
+    "Simran Kaur",
+    "Tushar Roy",
+    "Nidhi Saxena",
+    "Siddharth Rao",
+    "Kriti Aggarwal",
+    "Aditya Narang",
+    "Tanvi Deshpande",
+  ];
+  const locations = ["Gurgaon", "Noida", "South Delhi", "Dwarka", "Sohna", "Greater Noida", "Golf Course Road", "Sector 62"];
+  const leadPayloads = Array.from({ length: 30 }).map((_, i) => {
     const assigned = i % 2 === 0 ? agent1Id : agent2Id;
     const temps = ["cold", "warm", "hot"] as const;
     const statuses = ["new", "contacted", "interested", "site_visit_scheduled"] as const;
+    const score = Math.max(5, Math.min(98, Math.round(18 + i * 3 + Math.random() * 28)));
+    const engagement = Math.max(5, Math.min(98, Math.round(12 + i * 2 + Math.random() * 34)));
+    const prob = Math.max(0.02, Math.min(0.92, Number(((score / 100) * 0.9).toFixed(2))));
+    const name = leadNames[i % leadNames.length] ?? `Lead ${i + 1}`;
+    const loc = locations[i % locations.length] ?? "Gurgaon";
+    const base = 4500000 + i * 180000;
+    const max = base + 2800000 + Math.round(Math.random() * 2500000);
     return {
       organization_id: org.id,
-      full_name: `Lead ${i + 1}`,
+      full_name: name,
       phone: randomPhone(true),
       email: `lead${i + 1}@example.com`,
       source: (["facebook", "instagram", "website", "manual", "magicbricks"] as const)[i % 5],
       interested_property_type: (["apartment", "villa", "plot", "commercial", "rental"] as const)[i % 5],
-      budget_min: 5000000 + i * 250000,
-      budget_max: 9000000 + i * 350000,
-      preferred_location: ["Gurgaon", "Noida", "South Delhi", "Dwarka", "Sohna"][i % 5],
+      budget_min: base,
+      budget_max: max,
+      preferred_location: loc,
       status: statuses[i % statuses.length],
       temperature: temps[i % temps.length],
       assigned_agent_id: assigned,
       notes: "Seed lead notes",
       next_follow_up_at: new Date(Date.now() + (i % 5) * 24 * 3600 * 1000).toISOString(),
       last_contacted_at: new Date(Date.now() - (i % 3) * 24 * 3600 * 1000).toISOString(),
+      score,
+      engagement_score: engagement,
+      conversion_probability: prob,
     };
   });
 
-  const { data: leads, error: leadsErr } = await admin.from("leads").insert(leadPayloads).select("id,assigned_agent_id,full_name");
+  const { data: leads, error: leadsErr } = await admin
+    .from("leads")
+    .insert(leadPayloads)
+    .select("id,assigned_agent_id,full_name,phone");
   if (leadsErr) throw leadsErr;
 
   // properties
@@ -150,6 +196,51 @@ async function main() {
     })),
   );
 
+  // lead tags + tag links (premium inbox chips)
+  const tagSeed = [
+    { name: "High intent", color: "#ef4444" },
+    { name: "Investor", color: "#a855f7" },
+    { name: "NRI", color: "#06b6d4" },
+    { name: "Luxury", color: "#f59e0b" },
+    { name: "Ready to move", color: "#10b981" },
+    { name: "Needs loan", color: "#3b82f6" },
+  ];
+  const { data: tags, error: tagErr } = await admin
+    .from("lead_tags")
+    .insert(tagSeed.map((t) => ({ organization_id: org.id, name: t.name, color: t.color })))
+    .select("id,name,color");
+  if (tagErr) throw tagErr;
+
+  function pickTags() {
+    const picked: any[] = [];
+    const count = Math.floor(Math.random() * 3);
+    for (let i = 0; i < count; i++) {
+      const t = (tags ?? [])[Math.floor(Math.random() * (tags?.length ?? 1))];
+      if (t && !picked.find((p) => p.id === t.id)) picked.push(t);
+    }
+    return picked;
+  }
+
+  await admin.from("lead_tag_links").insert(
+    (leads ?? []).flatMap((l) =>
+      pickTags().map((t) => ({
+        organization_id: org.id,
+        lead_id: l.id,
+        tag_id: t.id,
+      })),
+    ),
+  );
+
+  // read states (unread indicators for inbox)
+  await admin.from("lead_read_states").insert(
+    (leads ?? []).map((l, idx) => ({
+      organization_id: org.id,
+      lead_id: l.id,
+      user_id: l.assigned_agent_id,
+      last_read_at: new Date(now - (idx % 6) * 3600 * 1000).toISOString(),
+    })),
+  );
+
   await admin.from("followups").insert(
     (leads ?? []).slice(0, 12).map((l, idx) => ({
       organization_id: org.id,
@@ -160,6 +251,25 @@ async function main() {
       message: "Hi {{leadName}}, just checking in.",
       due_at: new Date(now + (idx % 5) * 3600 * 1000).toISOString(),
       status: "due",
+    })),
+  );
+
+  await admin.from("messages").insert(
+    (leads ?? []).slice(0, 14).map((l, idx) => ({
+      organization_id: org.id,
+      lead_id: l.id,
+      agent_id: l.assigned_agent_id,
+      channel: (["whatsapp", "sms", "email"] as const)[idx % 3],
+      status: "delivered",
+      to_number: l.phone,
+      subject: idx % 3 === 2 ? "Property shortlist" : null,
+      body:
+        idx % 3 === 0
+          ? "Hi! Sharing 2 options in your budget. Want a site visit this week?"
+          : idx % 3 === 1
+            ? "Following up on your Gurgaon requirement. Best time to call?"
+            : "Hi, attaching the shortlist and brochure. Happy to schedule a visit.",
+      sent_at: new Date(now - idx * 2 * 3600 * 1000).toISOString(),
     })),
   );
 

@@ -4,6 +4,7 @@ import { pickNextAgentAfter } from "@/lib/services/leadAssignmentService";
 import { notify } from "@/lib/services/notificationService";
 import { startInstantBridgeCall } from "@/lib/services/callService";
 import { logActivity } from "@/lib/services/activityService";
+import { verifyTwilioWebhook } from "@/lib/calling/twilio";
 
 export async function POST(request: Request) {
   const url = new URL(request.url);
@@ -11,29 +12,56 @@ export async function POST(request: Request) {
   const leg = url.searchParams.get("leg") ?? "unknown";
   if (!callId) return NextResponse.json({ ok: false }, { status: 400 });
 
-  const form = await request.formData();
+  const form = await request.clone().formData();
+  if (!(await verifyTwilioWebhook(request, Object.fromEntries(form.entries())))) {
+    return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { data: callRow } = await admin.from("calls").select("organization_id,lead_id,agent_id,conference_sid").eq("id", callId).maybeSingle();
+  const organizationId = String(url.searchParams.get("orgId") ?? callRow?.organization_id ?? "");
   const callStatus = String(form.get("CallStatus") ?? "");
   const callSid = String(form.get("CallSid") ?? "");
   const callDuration = Number(form.get("CallDuration") ?? 0);
-
-  const admin = createSupabaseAdminClient();
+  const conferenceSid = String(form.get("ConferenceSid") ?? "");
 
   const patch: Record<string, unknown> = {
     status: callStatus || "unknown",
+    live_state:
+      callStatus === "answered" ? "bridged" : callStatus === "in-progress" ? "connecting" : callStatus || "unknown",
   };
   if (leg === "agent" && callSid && callSid !== "null") patch.call_sid = callSid;
   if (Number.isFinite(callDuration) && callDuration > 0) patch.duration_seconds = callDuration;
   if (callStatus === "completed") patch.ended_at = new Date().toISOString();
 
   await admin.from("calls").update(patch).eq("id", callId);
+  if (organizationId && conferenceSid) {
+    await admin
+      .from("call_conferences")
+      .upsert(
+        {
+          organization_id: organizationId,
+          call_id: callId,
+          conference_sid: conferenceSid,
+          status: callStatus || "unknown",
+          participant_count: Number(form.get("Participants") ?? form.get("ParticipantCount") ?? 0) || 0,
+          ended_at: callStatus === "completed" ? new Date().toISOString() : null,
+          metadata: { callStatus, leg, callSid },
+        },
+        { onConflict: "call_id" },
+      );
+  }
+  if (organizationId) {
+    await admin.from("call_events").insert({
+      organization_id: organizationId,
+      call_id: callId,
+      event_type: `twilio_${leg}_status`,
+      payload: { callStatus, callSid, callDuration, conferenceSid },
+    });
+  }
 
   const failStatuses = new Set(["no-answer", "busy", "failed", "canceled"]);
   if (leg === "agent" && failStatuses.has(callStatus)) {
-    const { data: callRow } = await admin
-      .from("calls")
-      .select("id,organization_id,lead_id,agent_id")
-      .eq("id", callId)
-      .single();
     if (callRow?.lead_id && callRow.agent_id) {
       const { data: lead } = await admin
         .from("leads")

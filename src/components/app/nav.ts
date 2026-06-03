@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Menu,
+  PhoneCall,
   Users,
   Settings,
   Megaphone,
@@ -16,6 +17,7 @@ export type NavItem = { href: string; label: string; icon: ComponentType<{ class
 export const primaryNav: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/leads", label: "Leads", icon: ListChecks },
+  { href: "/calls", label: "Calls", icon: PhoneCall },
   { href: "/properties", label: "Properties", icon: Building2 },
   { href: "/followups", label: "Follow-ups", icon: CalendarCheck2 },
   { href: "/more", label: "More", icon: Menu },

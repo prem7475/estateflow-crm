@@ -71,7 +71,7 @@ export function AppShell({ userLabel, roleLabel, children }: AppShellProps) {
 
           {/* Mobile bottom nav */}
           <nav className="fixed bottom-0 left-0 right-0 z-40 border-t bg-background md:hidden">
-            <div className="mx-auto grid max-w-6xl grid-cols-5 gap-1 px-2 py-2">
+            <div className="mx-auto max-w-6xl px-2 py-2">
               <MobileNav items={primaryNav} />
             </div>
           </nav>
@@ -84,7 +84,7 @@ export function AppShell({ userLabel, roleLabel, children }: AppShellProps) {
 function MobileNav({ items }: { items: typeof primaryNav }) {
   const pathname = usePathname();
   return (
-    <>
+    <div style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }} className="grid gap-1">
       {items.map((item) => {
         const Icon = item.icon;
         const active = pathname === item.href || pathname.startsWith(item.href + "/");
@@ -102,7 +102,7 @@ function MobileNav({ items }: { items: typeof primaryNav }) {
           </Link>
         );
       })}
-    </>
+    </div>
   );
 }
 
