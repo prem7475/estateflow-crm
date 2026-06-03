@@ -56,6 +56,15 @@ type RouteHandlerConfig<Route extends AppRouteHandlerRoutes = AppRouteHandlerRou
   type __Unused = __Check
 }
 
+// Validate ../../src/app/(app)/calls/page.tsx
+{
+  type __IsExpected<Specific extends AppPageConfig<"/calls">> = Specific
+  const handler = {} as typeof import("../../src/app/(app)/calls/page.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
 // Validate ../../src/app/(app)/dashboard/page.tsx
 {
   type __IsExpected<Specific extends AppPageConfig<"/dashboard">> = Specific
@@ -96,6 +105,15 @@ type RouteHandlerConfig<Route extends AppRouteHandlerRoutes = AppRouteHandlerRou
 {
   type __IsExpected<Specific extends AppPageConfig<"/leads">> = Specific
   const handler = {} as typeof import("../../src/app/(app)/leads/page.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../src/app/(app)/leads/pipeline/page.tsx
+{
+  type __IsExpected<Specific extends AppPageConfig<"/leads/pipeline">> = Specific
+  const handler = {} as typeof import("../../src/app/(app)/leads/pipeline/page.js")
   type __Check = __IsExpected<typeof handler>
   // @ts-ignore
   type __Unused = __Check
@@ -294,6 +312,33 @@ type RouteHandlerConfig<Route extends AppRouteHandlerRoutes = AppRouteHandlerRou
 {
   type __IsExpected<Specific extends AppPageConfig<"/share/property/[slug]">> = Specific
   const handler = {} as typeof import("../../src/app/share/property/[slug]/page.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../src/app/api/twilio/conference/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/twilio/conference">> = Specific
+  const handler = {} as typeof import("../../src/app/api/twilio/conference/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../src/app/api/twilio/dtmf/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/twilio/dtmf">> = Specific
+  const handler = {} as typeof import("../../src/app/api/twilio/dtmf/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../src/app/api/twilio/recording/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/twilio/recording">> = Specific
+  const handler = {} as typeof import("../../src/app/api/twilio/recording/route.js")
   type __Check = __IsExpected<typeof handler>
   // @ts-ignore
   type __Unused = __Check
