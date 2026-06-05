@@ -13,6 +13,7 @@ import { useNotificationStore } from "@/lib/stores/notification-store";
 function titleFromPath(pathname: string) {
   if (pathname.startsWith("/dashboard")) return "Dashboard";
   if (pathname.startsWith("/leads")) return "Leads";
+  if (pathname.startsWith("/communications")) return "Communication Hub";
   if (pathname.startsWith("/properties")) return "Properties";
   if (pathname.startsWith("/followups")) return "Follow-ups";
   if (pathname.startsWith("/notifications")) return "Notifications";

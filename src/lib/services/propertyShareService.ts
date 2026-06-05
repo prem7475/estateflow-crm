@@ -22,7 +22,7 @@ export async function sharePropertyToLead(input: {
   const admin = createSupabaseAdminClient();
   const { data: property, error } = await admin
     .from("properties")
-    .select("id,title,location,price,share_slug")
+    .select("id,title,location,city,locality,price,share_slug,shares")
     .eq("id", input.propertyId)
     .single();
   if (error) throw error;
@@ -37,7 +37,8 @@ export async function sharePropertyToLead(input: {
   const shareLink = new URL(`/share/property/${slug}`, origin).toString();
 
   const price = property.price ? `₹${Number(property.price).toLocaleString()}` : "—";
-  const body = `Hi ${input.leadName}, sharing details of ${property.title} in ${property.location ?? "—"}. Price: ${price}. Photos and details: ${shareLink}`;
+  const locality = property.locality ?? property.location ?? "—";
+  const body = `Hi ${input.leadName}, sharing details of ${property.title} in ${locality}. Price: ${price}. Photos and details: ${shareLink}`;
 
   if (input.channel === "email") {
     if (!input.leadEmail) throw new Error("Lead email is required for email sharing.");
@@ -62,6 +63,17 @@ export async function sharePropertyToLead(input: {
     });
   }
 
+  await admin.from("property_shares").insert({
+    organization_id: input.organizationId,
+    property_id: property.id,
+    lead_id: input.leadId,
+    channel: input.channel,
+    recipient: input.channel === "email" ? input.leadEmail ?? null : input.leadPhone ?? null,
+    share_link: shareLink,
+    message_text: body,
+    sent_by: input.sentByUserId,
+  });
+
   await admin.from("lead_property_shares").insert({
     organization_id: input.organizationId,
     lead_id: input.leadId,
@@ -71,6 +83,8 @@ export async function sharePropertyToLead(input: {
     message_text: body,
     sent_by: input.sentByUserId,
   });
+
+  await admin.from("properties").update({ shares: Number(property.shares ?? 0) + 1 }).eq("id", property.id);
 
   await logActivity({
     organizationId: input.organizationId,

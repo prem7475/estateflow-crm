@@ -5,6 +5,7 @@ import {
   ClipboardList,
   LayoutDashboard,
   ListChecks,
+  MessagesSquare,
   Megaphone,
   Settings,
   Shield,
@@ -29,10 +30,10 @@ export const sidebarNavPrimary: NavItem[] = [
 ];
 
 export const sidebarNavMore: NavItem[] = [
+  { key: "communications", href: "/communications", label: "Communications", icon: MessagesSquare },
   { key: "attendance", href: "/attendance", label: "Attendance", icon: CalendarCheck2 },
   { key: "social", href: "/social", label: "Social Media", icon: Megaphone },
   { key: "team", href: "/team", label: "Team", icon: Users },
   { key: "reports", href: "/reports", label: "Reports", icon: BarChart3 },
   { key: "integrations", href: "/settings/integrations", label: "Integrations", icon: Settings },
 ];
-

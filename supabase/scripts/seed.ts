@@ -163,25 +163,165 @@ async function main() {
   // properties
   const propertiesPayloads = Array.from({ length: 10 }).map((_, i) => ({
     organization_id: org.id,
+    slug: `property-${i + 1}`,
+    property_code: `EF-${String(i + 1).padStart(3, "0")}`,
     title: `Property ${i + 1} (3BHK)`,
+    category: (["residential", "commercial", "land", "investment", "rental"] as const)[i % 5],
+    listing_type: (["sale", "rent", "lease", "prelaunch"] as const)[i % 4],
+    city: ["Gurgaon", "Noida", "Delhi", "Dwarka", "Sohna"][i % 5],
+    locality: ["Golf Course Road", "Sector 62", "South Delhi", "Dwarka Mor", "Sohna Road"][i % 5],
     location: ["Gurgaon", "Noida", "South Delhi", "Dwarka", "Sohna"][i % 5],
     address: `Address line ${i + 1}`,
     property_type: (["apartment", "villa", "plot", "commercial", "rental"] as const)[i % 5],
+    pincode: `1220${i}`,
+    latitude: 28.45 + i * 0.01,
+    longitude: 77.03 + i * 0.01,
     price: 8500000 + i * 600000,
+    negotiable: i % 2 === 0,
+    maintenance: 2500 + i * 150,
+    booking_amount: 250000 + i * 10000,
     size_sqft: 1100 + i * 80,
+    carpet_area: 920 + i * 65,
+    builtup_area: 1100 + i * 85,
     bedrooms: (i % 4) + 1,
     bathrooms: (i % 3) + 1,
+    balconies: (i % 2) + 1,
+    total_floors: 18 + i,
+    facing: (["north", "east", "west", "south"] as const)[i % 4],
     furnishing_status: ["Unfurnished", "Semi-furnished", "Furnished"][i % 3],
+    furnishing: ["unfurnished", "semi_furnished", "furnished"][i % 3],
     availability_status: (["available", "hold", "sold", "rented"] as const)[i % 4],
     description: "Seed property description",
     amenities: ["Parking", "Gym", "Pool"],
+    highlights: ["Prime location", "Ready for visit"],
+    tags: ["premium", "new"],
     units_available: Math.max(1, 5 - (i % 5)),
     owner_name: ["Developer A", "Developer B", "Owner C"][i % 3],
+    developer_name: ["Developer A", "Developer B", "Developer C"][i % 3],
+    broker_name: ["Broker A", "Broker B", "Broker C"][i % 3],
     internal_tags: ["premium", "new"],
     share_slug: nanoid(10),
+    views: 12 + i * 4,
+    shares: 3 + i,
+    enquiries: 2 + (i % 4),
+    site_visits: i % 5,
+    match_score: 68 + (i % 5) * 5,
   }));
   const { error: propErr } = await admin.from("properties").insert(propertiesPayloads).select("id,share_slug,title,location");
   if (propErr) throw propErr;
+
+  const { data: seededProperties } = await admin
+    .from("properties")
+    .select("id,title,share_slug,organization_id")
+    .eq("organization_id", org.id)
+    .order("created_at", { ascending: true });
+
+  await admin.from("property_owners").insert(
+    (seededProperties ?? []).slice(0, 5).map((property, index) => ({
+      organization_id: org.id,
+      property_id: property.id,
+      owner_kind: index % 2 === 0 ? "owner" : "developer",
+      name: `Owner ${index + 1}`,
+      phone: randomPhone(true),
+      email: `owner${index + 1}@example.com`,
+      notes: "Seed owner record",
+    })),
+  );
+
+  for (const [index, property] of (seededProperties ?? []).entries()) {
+    const svg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+        <defs>
+          <linearGradient id="g" x1="0" x2="1" y1="0" y2="1">
+            <stop offset="0%" stop-color="#0f172a" />
+            <stop offset="50%" stop-color="#1d4ed8" />
+            <stop offset="100%" stop-color="#38bdf8" />
+          </linearGradient>
+        </defs>
+        <rect width="1200" height="800" rx="48" fill="url(#g)" />
+        <circle cx="980" cy="140" r="180" fill="rgba(255,255,255,0.12)" />
+        <rect x="96" y="96" width="280" height="88" rx="24" fill="rgba(255,255,255,0.16)" />
+        <text x="116" y="150" font-size="36" font-family="Arial, sans-serif" fill="white">${property.title}</text>
+        <text x="96" y="720" font-size="28" font-family="Arial, sans-serif" fill="rgba(255,255,255,0.88)">${["Gurgaon", "Noida", "Delhi", "Dwarka", "Sohna"][index % 5]} • EstateFlow Demo</text>
+      </svg>
+    `.trim();
+    const imagePath = `org/${org.id}/properties/${property.id}/hero-${index + 1}.svg`;
+    await admin.storage.from("property-images").upload(imagePath, Buffer.from(svg), {
+      contentType: "image/svg+xml",
+      upsert: true,
+    });
+    await admin.from("property_images").insert({
+      organization_id: org.id,
+      property_id: property.id,
+      bucket: "property-images",
+      path: imagePath,
+      sort_order: 0,
+      file_name: `hero-${index + 1}.svg`,
+      mime_type: "image/svg+xml",
+      file_size: Buffer.byteLength(svg),
+      caption: "Hero image",
+      alt_text: property.title,
+      title: property.title,
+    });
+
+    const brochure = `EstateFlow brochure placeholder for ${property.title}\nLocation: ${["Gurgaon", "Noida", "Delhi", "Dwarka", "Sohna"][index % 5]}\nPrice: ${8500000 + index * 600000}`;
+    const brochurePath = `org/${org.id}/properties/${property.id}/brochure-${index + 1}.txt`;
+    await admin.storage.from("property-documents").upload(brochurePath, Buffer.from(brochure), {
+      contentType: "text/plain",
+      upsert: true,
+    });
+    await admin.from("property_documents").insert({
+      organization_id: org.id,
+      property_id: property.id,
+      bucket: "property-documents",
+      path: brochurePath,
+      label: "Brochure",
+      document_type: "brochure",
+      file_name: `brochure-${index + 1}.txt`,
+      mime_type: "text/plain",
+      file_size: Buffer.byteLength(brochure),
+    });
+  }
+
+  await admin.from("property_views").insert(
+    (seededProperties ?? []).slice(0, 8).map((property, index) => ({
+      organization_id: org.id,
+      property_id: property.id,
+      lead_id: (leads ?? [])[index % (leads?.length ?? 1)]?.id ?? null,
+      user_id: index % 2 === 0 ? agent1Id : agent2Id,
+      session_id: `session-${index + 1}`,
+      source: ["dashboard", "lead_match", "share_link"][index % 3],
+      referrer: "https://estateflow.local",
+    })),
+  );
+
+  await admin.from("property_matches").insert(
+    (seededProperties ?? []).slice(0, 8).map((property, index) => ({
+      organization_id: org.id,
+      lead_id: (leads ?? [])[index % (leads?.length ?? 1)]?.id ?? null,
+      property_id: property.id,
+      match_score: 90 - index * 3,
+      match_reasons: [{ reason: "Budget aligned" }, { reason: "Location matched" }],
+      explanation: "Budget, locality, and type are aligned.",
+      status: "recommended",
+      created_by: adminId,
+    })),
+  );
+
+  await admin.from("property_visits").insert(
+    (seededProperties ?? []).slice(0, 6).map((property, index) => ({
+      organization_id: org.id,
+      property_id: property.id,
+      lead_id: (leads ?? [])[index % (leads?.length ?? 1)]?.id ?? null,
+      assigned_to: index % 2 === 0 ? fieldId : agent1Id,
+      scheduled_at: new Date(now + (index + 1) * 24 * 3600 * 1000).toISOString(),
+      status: index % 2 === 0 ? "scheduled" : "completed",
+      notes: "Seed site visit",
+      outcome: index % 2 === 0 ? null : "visited",
+      visit_latitude: 28.4595,
+      visit_longitude: 77.0266,
+    })),
+  );
 
   // sample activities + followups + calls + attendance + social posts
   const now = Date.now();
@@ -241,16 +381,186 @@ async function main() {
     })),
   );
 
+  const { data: communicationThreads, error: threadErr } = await admin
+    .from("communication_threads")
+    .upsert(
+      (leads ?? []).slice(0, 12).map((l, idx) => ({
+        organization_id: org.id,
+        lead_id: l.id,
+        channel: (["whatsapp", "sms", "email"] as const)[idx % 3],
+        thread_key: `lead:${l.id}`,
+        title: l.full_name,
+        participant_name: l.full_name,
+        participant_phone: l.phone,
+        assigned_agent_id: l.assigned_agent_id,
+        unread_count: idx % 3,
+        last_message_preview: "Seed conversation preview",
+        last_event_at: new Date(now - idx * 45 * 60 * 1000).toISOString(),
+        metadata: { seed: true },
+      })),
+      { onConflict: "organization_id,thread_key" },
+    )
+    .select("id,lead_id,thread_key");
+  if (threadErr) throw threadErr;
+  const threadByLeadId = new Map((communicationThreads ?? []).map((thread) => [thread.lead_id as string, thread.id as string]));
+
+  await admin.from("message_templates").insert(
+    [
+      {
+        organization_id: org.id,
+        name: "Intro WhatsApp",
+        category: "Introduction",
+        channel: "whatsapp",
+        subject: null,
+        body: "Hi {{leadName}}, thanks for reaching out. I can share the best options for {{location}}.",
+        variables: ["leadName", "location", "agentName"],
+        is_active: true,
+        created_by: adminId,
+      },
+      {
+        organization_id: org.id,
+        name: "Property Share",
+        category: "Property Share",
+        channel: "whatsapp",
+        subject: null,
+        body: "Hi {{leadName}}, sharing details of {{propertyTitle}} in {{location}}. Price: {{price}}.",
+        variables: ["leadName", "propertyTitle", "location", "price", "shareLink"],
+        is_active: true,
+        created_by: adminId,
+      },
+      {
+        organization_id: org.id,
+        name: "Visit Reminder",
+        category: "Visit Reminder",
+        channel: "sms",
+        subject: null,
+        body: "Reminder: your site visit is scheduled for {{visitDate}}.",
+        variables: ["leadName", "visitDate", "agentName"],
+        is_active: true,
+        created_by: adminId,
+      },
+      {
+        organization_id: org.id,
+        name: "Reactivation Email",
+        category: "Reactivation",
+        channel: "email",
+        subject: "New options for {{location}}",
+        body: "Hi {{leadName}}, we have fresh inventory matching your budget. Let me know when you're free.",
+        variables: ["leadName", "location", "price"],
+        is_active: true,
+        created_by: adminId,
+      },
+    ],
+  );
+
+  const { data: sequenceRows, error: sequenceErr } = await admin
+    .from("automation_sequences")
+    .insert([
+      {
+        organization_id: org.id,
+        name: "New lead nurture",
+        description: "A 10-day real-estate nurture sequence",
+        trigger_type: "lead_created",
+        status: "active",
+        is_default: true,
+        created_by: adminId,
+      },
+      {
+        organization_id: org.id,
+        name: "Dormant lead reactivation",
+        description: "Re-engage stale prospects with fresh inventory",
+        trigger_type: "lead_reactivated",
+        status: "draft",
+        is_default: false,
+        created_by: adminId,
+      },
+    ])
+    .select("id,name");
+  if (sequenceErr) throw sequenceErr;
+  const sequenceByName = new Map((sequenceRows ?? []).map((row) => [row.name as string, row.id as string]));
+
+  await admin.from("automation_steps").insert([
+    {
+      organization_id: org.id,
+      sequence_id: sequenceByName.get("New lead nurture"),
+      step_order: 0,
+      step_type: "send_whatsapp",
+      delay_hours: 0,
+      channel: "whatsapp",
+      title: "Day 0 WhatsApp",
+      body: "Hi {{leadName}}, this is {{agentName}} from EstateFlow. Happy to help with {{location}} options.",
+      condition: {},
+      metadata: { seed: true },
+    },
+    {
+      organization_id: org.id,
+      sequence_id: sequenceByName.get("New lead nurture"),
+      step_order: 1,
+      step_type: "wait",
+      delay_hours: 48,
+      channel: null,
+      title: "Wait 2 days",
+      body: "Hold",
+      condition: {},
+      metadata: { seed: true },
+    },
+    {
+      organization_id: org.id,
+      sequence_id: sequenceByName.get("New lead nurture"),
+      step_order: 2,
+      step_type: "send_email",
+      delay_hours: 96,
+      channel: "email",
+      title: "Share brochure",
+      body: "Hi {{leadName}}, sharing a few fresh options with brochures attached.",
+      condition: {},
+      metadata: { seed: true },
+    },
+    {
+      organization_id: org.id,
+      sequence_id: sequenceByName.get("Dormant lead reactivation"),
+      step_order: 0,
+      step_type: "send_sms",
+      delay_hours: 0,
+      channel: "sms",
+      title: "Reactivation SMS",
+      body: "Hi {{leadName}}, we have new inventory matching your requirement in {{location}}.",
+      condition: {},
+      metadata: { seed: true },
+    },
+  ]);
+
+  await admin.from("automation_runs").insert(
+    (leads ?? []).slice(0, 6).map((l, idx) => ({
+      const location = (l as { preferred_location?: string | null }).preferred_location ?? "Gurgaon";
+      return {
+      organization_id: org.id,
+      sequence_id: sequenceByName.get("New lead nurture"),
+      lead_id: l.id,
+      status: idx % 3 === 0 ? "running" : idx % 3 === 1 ? "paused" : "completed",
+      current_step_index: idx % 3,
+      context: { leadName: l.full_name, location },
+      last_ran_at: new Date(now - idx * 3600 * 1000).toISOString(),
+      next_run_at: new Date(now + (idx + 1) * 12 * 3600 * 1000).toISOString(),
+      started_at: new Date(now - idx * 24 * 3600 * 1000).toISOString(),
+      completed_at: idx % 3 === 2 ? new Date(now - idx * 12 * 3600 * 1000).toISOString() : null,
+      error: null,
+    }; })),
+  );
+
   await admin.from("followups").insert(
     (leads ?? []).slice(0, 12).map((l, idx) => ({
       organization_id: org.id,
       lead_id: l.id,
       assigned_to: l.assigned_agent_id,
+      title: `Follow-up with ${l.full_name}`,
       channel: (["whatsapp", "sms", "email", "call"] as const)[idx % 4],
       template_key: "default_checkin",
       message: "Hi {{leadName}}, just checking in.",
       due_at: new Date(now + (idx % 5) * 3600 * 1000).toISOString(),
       status: "due",
+      priority: (["high", "medium", "urgent", "low"] as const)[idx % 4],
+      reminder_settings: { push: true, inApp: true, whatsapp: idx % 2 === 0 },
     })),
   );
 
@@ -259,6 +569,7 @@ async function main() {
       organization_id: org.id,
       lead_id: l.id,
       agent_id: l.assigned_agent_id,
+      thread_id: threadByLeadId.get(l.id) ?? null,
       channel: (["whatsapp", "sms", "email"] as const)[idx % 3],
       status: "delivered",
       to_number: l.phone,
@@ -271,6 +582,73 @@ async function main() {
             : "Hi, attaching the shortlist and brochure. Happy to schedule a visit.",
       sent_at: new Date(now - idx * 2 * 3600 * 1000).toISOString(),
     })),
+  );
+
+  await admin.from("message_logs").insert(
+    (leads ?? []).slice(0, 14).flatMap((l, idx) => {
+      const channel = (["whatsapp", "sms", "email"] as const)[idx % 3];
+      const base = new Date(now - idx * 2 * 3600 * 1000).toISOString();
+      return [
+        {
+          organization_id: org.id,
+          lead_id: l.id,
+          thread_id: threadByLeadId.get(l.id) ?? null,
+          event_type: "sent",
+          provider_event_id: `seed_sent_${idx}`,
+          status: "sent",
+          metadata: { channel },
+          occurred_at: base,
+        },
+        {
+          organization_id: org.id,
+          lead_id: l.id,
+          thread_id: threadByLeadId.get(l.id) ?? null,
+          event_type: idx % 3 === 2 ? "opened" : "delivered",
+          provider_event_id: `seed_event_${idx}`,
+          status: idx % 3 === 2 ? "opened" : "delivered",
+          metadata: { channel },
+          occurred_at: new Date(now - idx * 2 * 3600 * 1000 + 20 * 60 * 1000).toISOString(),
+        },
+      ];
+    }),
+  );
+
+  await admin.from("communication_events").insert(
+    (leads ?? []).slice(0, 10).flatMap((l, idx) => {
+      const threadId = threadByLeadId.get(l.id) ?? null;
+      return [
+        {
+          organization_id: org.id,
+          thread_id: threadId,
+          lead_id: l.id,
+          channel: (["whatsapp", "sms", "email"] as const)[idx % 3],
+          event_type: "message_sent",
+          direction: "outbound",
+          status: "sent",
+          body: idx % 2 === 0 ? "Seed outbound message" : "Seed follow-up message",
+          subject: null,
+          attachments: [],
+          metadata: { seed: true },
+          actor_id: l.assigned_agent_id,
+          occurred_at: new Date(now - idx * 90 * 60 * 1000).toISOString(),
+        },
+        {
+          organization_id: org.id,
+          thread_id: threadId,
+          lead_id: l.id,
+          channel: "note",
+          event_type: "followup_created",
+          direction: "system",
+          status: "scheduled",
+          body: "Seed follow-up scheduled",
+          subject: null,
+          attachments: [],
+          metadata: { dueAt: new Date(now + 2 * 3600 * 1000).toISOString() },
+          actor_id: adminId,
+          occurred_at: new Date(now - idx * 90 * 60 * 1000 + 15 * 60 * 1000).toISOString(),
+        },
+      ];
+    }),
   );
 
   await admin.from("calls").insert(

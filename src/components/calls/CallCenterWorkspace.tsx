@@ -111,7 +111,6 @@ export function CallCenterWorkspace({
     outcomes: [],
   });
   const [lead, setLead] = useState<CallLeadRef | null>(null);
-  const [loading, setLoading] = useState(true);
   const [manualNumber, setManualNumber] = useState("");
   const [notes, setNotes] = useState("");
   const [dialBuffer, setDialBuffer] = useState("");
@@ -144,7 +143,6 @@ export function CallCenterWorkspace({
         setManualNumber(nextLead.phone);
       }
     }
-    setLoading(false);
   }
 
   useEffect(() => {
@@ -325,7 +323,7 @@ export function CallCenterWorkspace({
                     </div>
 
                     <div className="grid gap-2 sm:grid-cols-2">
-                      <InfoPill label="Phone" value={lead?.phone ?? manualNumber || "Add number"} />
+                      <InfoPill label="Phone" value={(lead?.phone ?? manualNumber) || "Add number"} />
                       <InfoPill label="Stage" value={lead?.status?.replaceAll("_", " ") ?? "Unassigned"} />
                       <InfoPill label="Location" value={lead?.preferred_location ?? "Unknown"} />
                       <InfoPill label="Property" value={lead?.interested_property_type ?? "—"} />

@@ -10,7 +10,6 @@ import type {
   CallOutcome,
   CallQueueEntry,
   CallRecord,
-  RetryLog,
 } from "@/lib/calling/models";
 import type { AgentPresenceStatus, CallOutcomeKey, RetryStrategy } from "@/lib/calling/constants";
 
@@ -158,24 +157,6 @@ function normalizeOutcome(row: Record<string, unknown>): CallOutcome {
     created_by: row.created_by ? String(row.created_by) : null,
     created_at: String(row.created_at),
   };
-}
-
-function normalizeRetry(row: Record<string, unknown>): RetryLog {
-  return {
-    id: String(row.id),
-    organization_id: String(row.organization_id),
-    call_id: String(row.call_id),
-    attempt_number: typeof row.attempt_number === "number" ? row.attempt_number : Number(row.attempt_number ?? 1),
-    strategy: String(row.strategy ?? "round_robin"),
-    status: String(row.status ?? "queued"),
-    next_agent_id: row.next_agent_id ? String(row.next_agent_id) : null,
-    reason: row.reason ? String(row.reason) : null,
-    created_at: String(row.created_at),
-  };
-}
-
-function safeString(value: unknown) {
-  return value == null ? null : String(value);
 }
 
 async function safeInsert(

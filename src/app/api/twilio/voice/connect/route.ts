@@ -64,13 +64,13 @@ export async function POST(request: Request) {
     organization_id: orgId,
     call_id: callId,
     event_type: "conference_connect_started",
-    payload: { conferenceName, leadPhone },
+    payload: { conferenceSid, leadPhone },
   });
 
   const baseUrl = serverEnv.TWILIO_PUBLIC_VOICE_BASE_URL ?? "http://localhost:3000";
   const leadUrl = new URL("/api/twilio/voice/lead", baseUrl);
   leadUrl.searchParams.set("callId", callId);
-  leadUrl.searchParams.set("conference", conferenceName);
+  leadUrl.searchParams.set("conference", conferenceSid);
 
   const statusUrl = new URL("/api/twilio/status", baseUrl);
   statusUrl.searchParams.set("callId", callId);

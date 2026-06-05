@@ -4,7 +4,7 @@ import { useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { Command as Cmdk } from "cmdk";
-import { Building2, CalendarCheck2, Command, LayoutDashboard, ListChecks, Plus } from "lucide-react";
+import { Building2, CalendarCheck2, Command, LayoutDashboard, ListChecks, MessagesSquare, Plus, Workflow } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useHotkeys } from "@/hooks/useHotkeys";
 import { useUiStore } from "@/lib/stores/ui-store";
@@ -51,6 +51,7 @@ export function CommandPalette() {
       { key: "nav-leads", label: "Go to Leads", href: "/leads", icon: <ListChecks className="h-4 w-4" /> },
       { key: "nav-properties", label: "Go to Properties", href: "/properties", icon: <Building2 className="h-4 w-4" /> },
       { key: "nav-followups", label: "Go to Follow-ups", href: "/followups", icon: <CalendarCheck2 className="h-4 w-4" /> },
+      { key: "nav-communications", label: "Go to Communications", href: "/communications", icon: <MessagesSquare className="h-4 w-4" /> },
     ],
     [],
   );
@@ -59,6 +60,8 @@ export function CommandPalette() {
     () => [
       { key: "create-lead", label: "Create lead", href: "/leads/new", icon: <Plus className="h-4 w-4" /> },
       { key: "create-property", label: "Create property", href: "/properties/new", icon: <Plus className="h-4 w-4" /> },
+      { key: "create-followup", label: "Create follow-up", href: "/followups", icon: <CalendarCheck2 className="h-4 w-4" /> },
+      { key: "create-sequence", label: "Open sequence builder", href: "/communications", icon: <Workflow className="h-4 w-4" /> },
     ],
     [],
   );

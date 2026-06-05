@@ -23,7 +23,9 @@ export async function startBridgeAction(formData: FormData) {
     .single();
   if (error || !lead) throw new Error("Lead not found.");
 
-  const assignedAgent = lead.assigned_agent as { id: string; full_name: string | null; phone: string | null; role: string | null } | null;
+  const assignedAgent = (lead as unknown as {
+    assigned_agent?: { id: string; full_name: string | null; phone: string | null; role: string | null } | null;
+  }).assigned_agent ?? null;
   const fallbackAgent = await pickAgentForNewLead({ organizationId: profile.organization_id!, mode: "round_robin" });
   const agent = assignedAgent?.phone ? assignedAgent : fallbackAgent;
 

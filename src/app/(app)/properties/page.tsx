@@ -1,34 +1,59 @@
 import { requireProfile } from "@/lib/auth/session";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { SectionHeader } from "@/components/layout/SectionHeader";
-import { SmartSearchBar } from "@/components/search/SmartSearchBar";
-import { ResponsiveGrid } from "@/components/layout/ResponsiveGrid";
-import { PropertyCard } from "@/components/crm/PropertyCard";
 import { LinkButton } from "@/components/ui/link-button";
+import { PropertyExplorer } from "@/components/properties/PropertyExplorer";
+import { fetchPropertyCatalog } from "@/lib/services/propertyService";
+import { fetchPropertyAnalytics } from "@/lib/services/propertyAnalyticsService";
+import { Building2, Sparkles } from "lucide-react";
 
 export default async function PropertiesPage() {
-  await requireProfile();
+  const profile = await requireProfile();
+  const [properties, analytics] = await Promise.all([
+    fetchPropertyCatalog(profile.organization_id!, 40),
+    fetchPropertyAnalytics(profile.organization_id!),
+  ]);
 
   return (
-    <PageContainer className="py-6 space-y-6">
+    <PageContainer className="space-y-6 py-6">
       <SectionHeader
         title="Properties"
-        description="Premium inventory cards with share-first layout (mock data)."
+        description="Premium, searchable inventory with match-aware cards and performance tracking."
         right={
-          <LinkButton href="/properties/new" size="sm">
-            Add property
-          </LinkButton>
+          <div className="flex gap-2">
+            <LinkButton href="/properties/new" size="sm">
+              <Building2 className="h-4 w-4" />
+              Add property
+            </LinkButton>
+          </div>
         }
       />
 
-      <SmartSearchBar placeholder="Search by location, type, price…" />
+      <div className="rounded-[2rem] border bg-card/70 p-4">
+        <div className="flex items-start gap-3">
+          <div className="grid h-11 w-11 place-items-center rounded-2xl bg-primary/10 text-primary">
+            <Sparkles className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold">Property operating system</div>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Inventory, media, shares, visits, and lead matching in one fast mobile-first workspace.
+            </p>
+          </div>
+        </div>
+      </div>
 
-      <ResponsiveGrid className="lg:grid-cols-2">
-        <PropertyCard title="Property 12 • 3BHK" location="Gurgaon • Golf Course Rd" priceLabel="₹1.2Cr" type="Apartment" availability="Available" />
-        <PropertyCard title="Property 7 • Villa" location="Sohna • Gated community" priceLabel="₹2.4Cr" type="Villa" availability="Hold" />
-        <PropertyCard title="Property 3 • Plot" location="Noida • Sector 50" priceLabel="₹95L" type="Plot" availability="Available" />
-        <PropertyCard title="Property 19 • Commercial" location="Gurgaon • Cyber City" priceLabel="₹3.8Cr" type="Commercial" availability="Available" />
-      </ResponsiveGrid>
+      <PropertyExplorer
+        properties={properties.map((property) => ({
+          ...property,
+          images: property.images?.map((image) => ({
+            id: image.id,
+            url: image.url,
+            caption: image.caption,
+          })),
+        }))}
+        analytics={analytics}
+      />
     </PageContainer>
   );
 }

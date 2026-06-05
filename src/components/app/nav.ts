@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Menu,
+  MessagesSquare,
   PhoneCall,
   Users,
   Settings,
@@ -24,6 +25,7 @@ export const primaryNav: NavItem[] = [
 ];
 
 export const moreNav: NavItem[] = [
+  { href: "/communications", label: "Communications", icon: MessagesSquare },
   { href: "/attendance", label: "Attendance", icon: CalendarCheck2 },
   { href: "/social", label: "Social Media", icon: Megaphone },
   { href: "/team", label: "Team", icon: Users },

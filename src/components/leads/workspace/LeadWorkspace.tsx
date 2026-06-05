@@ -29,7 +29,10 @@ import { LeadTemperaturePill } from "@/components/leads/LeadTemperaturePill";
 import { LeadStatusPill } from "@/components/leads/LeadStatusPill";
 import { LeadTimeline } from "@/components/leads/workspace/LeadTimeline";
 import { LeadReassignSheet } from "@/components/leads/actions/LeadReassignSheet";
+import { PropertyCard } from "@/components/crm/PropertyCard";
 import { cn } from "@/lib/utils";
+import { rankPropertyMatches } from "@/lib/properties/matching";
+import type { PropertyRecord } from "@/lib/properties/models";
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -79,6 +82,7 @@ export function LeadWorkspace({
   const [timeline, setTimeline] = useState<LeadTimelineItem[]>([]);
   const [tags, setTags] = useState<Array<Pick<LeadTag, "id" | "name" | "color">>>([]);
   const [agents, setAgents] = useState<AssignableAgent[]>([]);
+  const [recommendedProperties, setRecommendedProperties] = useState<Array<{ id: string; title: string; location: string; priceLabel: string; type: string; availability: string; matchScore: number }>>([]);
   const [loading, setLoading] = useState(true);
 
   const [noteOpen, setNoteOpen] = useState(false);
@@ -100,6 +104,27 @@ export function LeadWorkspace({
       setTimeline(t);
       setTags(leadTags);
       setAgents(assignableAgents);
+      if (l) {
+        const { data: properties } = await sb
+          .from("properties")
+          .select(
+            "id,organization_id,title,slug,share_slug,property_code,property_type,category,listing_type,city,locality,location,address,pincode,latitude,longitude,price,negotiable,maintenance,booking_amount,carpet_area,builtup_area,size_sqft,bedrooms,bathrooms,balconies,floor,total_floors,facing,furnishing,furnishing_status,availability_status,description,amenities,highlights,tags,notes,owner_name,developer_name,broker_name,views,shares,enquiries,site_visits,match_score,brochure_count,created_at,updated_at",
+          )
+          .eq("organization_id", organizationId)
+          .limit(60);
+        const ranked = rankPropertyMatches(l, (properties ?? []) as unknown as PropertyRecord[], 3);
+        setRecommendedProperties(
+          ranked.map((match) => ({
+            id: match.property.id,
+            title: match.property.title,
+            location: match.property.locality ?? match.property.location ?? match.property.city ?? "Unknown",
+            priceLabel: match.property.price ? `₹${Number(match.property.price).toLocaleString()}` : "Price on request",
+            type: match.property.property_type,
+            availability: match.property.availability_status.replaceAll("_", " "),
+            matchScore: match.matchScore,
+          })),
+        );
+      }
       await repo.markRead({ organizationId, leadId, userId });
     } finally {
       setLoading(false);
@@ -322,6 +347,45 @@ export function LeadWorkspace({
               <MiniStat label="Messages" value={signals?.messageCount ?? 0} />
               <MiniStat label="Follow-ups" value={signals?.followupCount ?? 0} />
               <MiniStat label="Shares" value={signals?.shareCount ?? 0} />
+            </div>
+          </div>
+
+          <div className="rounded-3xl border bg-card p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">Recommended properties</div>
+                <div className="mt-1 text-sm font-semibold">Best matches for this lead</div>
+              </div>
+              <Badge variant="secondary" className="rounded-full px-2.5 py-1 text-[11px]">
+                <Sparkles className="mr-1 h-3.5 w-3.5" />
+                Auto
+              </Badge>
+            </div>
+            <div className="mt-3 space-y-2">
+              {recommendedProperties.length === 0 ? (
+                <div className="rounded-2xl border border-dashed p-4 text-sm text-muted-foreground">
+                  Property matches will appear here based on budget, location, and type.
+                </div>
+              ) : (
+                recommendedProperties.map((property) => (
+                  <div key={property.id} className="rounded-2xl border bg-muted/20 p-2">
+                    <div className="mb-2 flex items-center justify-between gap-2 px-2">
+                      <div className="text-xs font-medium text-muted-foreground">{property.matchScore}% match</div>
+                      <Badge variant="secondary" className="rounded-full px-2 py-0.5 text-[10px]">
+                        {property.availability}
+                      </Badge>
+                    </div>
+                    <PropertyCard
+                      title={property.title}
+                      location={property.location}
+                      priceLabel={property.priceLabel}
+                      type={property.type}
+                      availability={property.availability}
+                      href={`/properties/${property.id}`}
+                    />
+                  </div>
+                ))
+              )}
             </div>
           </div>
 
